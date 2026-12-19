@@ -47,7 +47,12 @@ const I = {
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'),
   calendar: svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/>'),
   sparkle: svg('<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>'),
-  alert: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>')
+  alert: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>'),
+  face1: svg('<circle cx="12" cy="12" r="9"/><path d="M8 15.5c1.2-1.6 2.5-2.4 4-2.4s2.8.8 4 2.4M9 9.5h.01M15 9.5h.01"/>'),
+  face2: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 15h7M9 9.5h.01M15 9.5h.01"/>'),
+  face3: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5h7M9 9.5h.01M15 9.5h.01"/>'),
+  face4: svg('<circle cx="12" cy="12" r="9"/><path d="M8 14c1.2 1.6 2.5 2.4 4 2.4s2.8-.8 4-2.4M9 9.5h.01M15 9.5h.01"/>'),
+  face5: svg('<circle cx="12" cy="12" r="9"/><path d="M7.8 13.5c1 2.2 2.5 3.3 4.2 3.3s3.2-1.1 4.2-3.3zM9 9.5h.01M15 9.5h.01"/>')
 };
 
 /* ================= state ================= */
@@ -60,10 +65,16 @@ function loadDB() {
     const r = localStorage.getItem(KEY);
     if (r) {
       const d = JSON.parse(r);
-      if (d && Array.isArray(d.goals) && Array.isArray(d.habits) && Array.isArray(d.steps)) return d;
+      if (d && Array.isArray(d.goals) && Array.isArray(d.habits) && Array.isArray(d.steps)) {
+        if (!Array.isArray(d.assessments)) d.assessments = [];
+        if (!d.moods || typeof d.moods !== 'object') d.moods = {};
+        if (!Array.isArray(d.notes)) d.notes = [];
+        if (!d.checks || typeof d.checks !== 'object') d.checks = {};
+        return d;
+      }
     }
   } catch (e) { /* ignore */ }
-  return { goals: [], habits: [], steps: [], checks: {}, notes: [] };
+  return { goals: [], habits: [], steps: [], checks: {}, notes: [], assessments: [], moods: {} };
 }
 function saveDB() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -93,6 +104,10 @@ const colorOf = (goal) => {
 /* ui state */
 let tab = 'today';
 let sub = 'tasks';
+let statsView = 'diag';
+let progDays = 7;
+let draftScores = null;
+let comparePrev = true;
 let selK = todayK();
 let hmY = new Date().getFullYear();
 let hmM = new Date().getMonth();
@@ -534,56 +549,468 @@ function openGoalDetail(id) {
   }));
 }
 
-/* ================= STATS view ================= */
+/* ================= STATS / ANALYTICS view ================= */
+const SPHERE_SHORT = {
+  health: 'Здоровье', career: 'Карьера', family: 'Отношения',
+  growth: 'Рост', rest: 'Отдых', home: 'Дом'
+};
+const COL_CURRENT = '#C4704E';
+const COL_PREV = '#6E82B0';
+const MOOD_LABELS = { 1: 'Тяжело', 2: 'Ниже нормы', 3: 'Ровно', 4: 'Хорошо', 5: 'Отлично' };
+const ENERGY_LABELS = { 1: 'Очень низкая', 2: 'Низкая', 3: 'Средняя', 4: 'Бодрая', 5: 'Высокая' };
+
+const latestAssessment = () => db.assessments.length
+  ? db.assessments.slice().sort((a, b) => b.createdAt - a.createdAt)[0]
+  : null;
+
+function getDraftScores() {
+  if (!draftScores) {
+    const last = latestAssessment();
+    draftScores = {};
+    GOAL_COLORS.forEach((c) => {
+      draftScores[c.id] = last && last.scores && last.scores[c.id] ? last.scores[c.id] : 5;
+    });
+  }
+  return draftScores;
+}
+
+const avgScores = (scores) => {
+  const vals = GOAL_COLORS.map((c) => scores[c.id] || 0);
+  return vals.reduce((a, b) => a + b, 0) / vals.length;
+};
+
 function renderStats() {
   const v = $('#view-stats');
-  const best = db.habits.length ? Math.max(0, ...db.habits.map(habitStreak)) : 0;
-  const doneSteps = db.steps.filter((s) => s.done).length;
-  const marks30 = (() => {
-    let n = 0;
-    const start = new Date();
-    start.setDate(start.getDate() - 29);
-    Object.keys(db.checks).forEach((k) => { if (k >= dk(start)) n += Object.keys(db.checks[k]).length; });
-    return n;
-  })();
+  let html = '<div class="page-top"><div class="h1">Аналитика</div>' +
+    '<div class="h-sub">Баланс сфер жизни и ваш прогресс</div></div>' +
+    '<div class="segmented">' +
+    '<button data-sview="diag" class="' + (statsView === 'diag' ? 'active' : '') + '">Самодиагностика</button>' +
+    '<button data-sview="prog" class="' + (statsView === 'prog' ? 'active' : '') + '">Прогресс</button>' +
+    '</div>';
 
-  let html = '<div class="page-top"><div class="h1">Статистика</div>' +
-    '<div class="h-sub">Прогресс, серии и календарь</div></div><div style="height:14px"></div>';
+  if (statsView === 'diag') html += diagHtml();
+  else html += progHtml();
+
+  v.innerHTML = html;
+  $$('#view-stats [data-sview]').forEach((b) => b.addEventListener('click', () => {
+    statsView = b.dataset.sview;
+    renderStats();
+  }));
+  if (statsView === 'diag') bindDiag();
+  else bindProg();
+}
+
+/* ---------- Self-diagnostics (Wheel of Balance) ---------- */
+function radarSvg(current, prev) {
+  const W = 340, H = 280, cx = 170, cy = 142, R = 84;
+  const pt = (i, r) => {
+    const ang = -Math.PI / 2 + i * Math.PI / 3;
+    return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+  };
+  const poly = (scores, maxR) => GOAL_COLORS.map((c, i) => {
+    const val = Math.max(0.6, Math.min(10, scores[c.id] || 0));
+    return pt(i, maxR * val / 10).join(',');
+  }).join(' ');
+
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Колесо баланса сфер жизни">';
+  [2, 4, 6, 8, 10].forEach((lv) => {
+    const pts = GOAL_COLORS.map((_, i) => pt(i, R * lv / 10).join(',')).join(' ');
+    s += '<polygon points="' + pts + '" fill="none" stroke="var(--line)" stroke-width="1"/>';
+  });
+  GOAL_COLORS.forEach((_, i) => {
+    const p = pt(i, R);
+    s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '" stroke="var(--line)" stroke-width="1"/>';
+  });
+
+  if (prev) {
+    s += '<polygon points="' + poly(prev, R) + '" fill="rgba(110,130,176,.08)" stroke="' + COL_PREV + '" stroke-width="2" stroke-linejoin="round"/>';
+    GOAL_COLORS.forEach((c, i) => {
+      const p = pt(i, R * (prev[c.id] || 0) / 10);
+      s += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="' + COL_PREV + '" stroke="#FFFFFF" stroke-width="1.5"/>';
+    });
+  }
+
+  s += '<polygon points="' + poly(current, R) + '" fill="rgba(196,112,78,.13)" stroke="' + COL_CURRENT + '" stroke-width="2.5" stroke-linejoin="round"/>';
+  GOAL_COLORS.forEach((c, i) => {
+    const p = pt(i, R * (current[c.id] || 0) / 10);
+    s += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + COL_CURRENT + '" stroke="#FFFFFF" stroke-width="2"/>';
+  });
+
+  GOAL_COLORS.forEach((c, i) => {
+    const lp = pt(i, R + 20);
+    let anchor = 'middle', dx = 0;
+    if (i === 1 || i === 2) { anchor = 'start'; dx = 4; }
+    if (i === 4 || i === 5) { anchor = 'end'; dx = -4; }
+    const dy = i === 0 ? -4 : (i === 3 ? 8 : 4);
+    const x = (lp[0] + dx).toFixed(1), y = (lp[1] + dy).toFixed(1);
+    s += '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="#7A7267">' +
+      '<tspan x="' + x + '">' + SPHERE_SHORT[c.id] + '</tspan>' +
+      '<tspan x="' + x + '" dy="13" font-size="12" font-weight="800" fill="#2D2A26">' + (current[c.id] || 0) + '</tspan></text>';
+  });
+  return s + '</svg>';
+}
+
+function harmonyChartSvg(list) {
+  if (!list.length) return '';
+  const W = 340, H = 168, pl = 26, pr = 28, pt = 20, pb = 28;
+  const pw = W - pl - pr, ph = H - pt - pb;
+  const x = (i) => list.length === 1 ? pl + pw / 2 : pl + pw * (i / (list.length - 1));
+  const y = (v) => pt + ph * (1 - v / 10);
+
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Динамика гармонии жизни">';
+  [0, 5, 10].forEach((lv) => {
+    s += '<line x1="' + pl + '" y1="' + y(lv) + '" x2="' + (W - pr) + '" y2="' + y(lv) + '" stroke="var(--line)" stroke-width="1"/>' +
+      '<text x="' + (pl - 7) + '" y="' + (y(lv) + 3.5) + '" text-anchor="end" font-size="10" fill="#A89F91">' + lv + '</text>';
+  });
+  const pts = list.map((a, i) => x(i).toFixed(1) + ',' + y(a.avg).toFixed(1));
+  if (list.length > 1) {
+    const area = 'M' + x(0) + ',' + y(0) + ' L' + pts.join(' L') + ' L' + x(list.length - 1) + ',' + y(0) + ' Z';
+    s += '<path d="' + area + '" fill="rgba(196,112,78,.08)"/>';
+    s += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + COL_CURRENT + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  list.forEach((a, i) => {
+    const px = x(i).toFixed(1), py = y(a.avg).toFixed(1);
+    if (i === list.length - 1 || list.length <= 6) {
+      s += '<circle cx="' + px + '" cy="' + py + '" r="4" fill="' + COL_CURRENT + '" stroke="#FFFFFF" stroke-width="2"/>';
+    }
+    if (i === list.length - 1) {
+      s += '<text x="' + px + '" y="' + (py - 10) + '" text-anchor="middle" font-size="11.5" font-weight="800" fill="#2D2A26">' + a.avg.toFixed(1) + '</text>';
+    }
+    s += '<circle cx="' + px + '" cy="' + py + '" r="13" fill="transparent" class="hit-pt" data-i="' + i + '"><title>' + fmtDay(dk(new Date(a.createdAt))) + ': ' + a.avg.toFixed(1) + ' / 10</title></circle>';
+  });
+  const firstD = new Date(list[0].createdAt), lastD = new Date(list[list.length - 1].createdAt);
+  const fLbl = list.length === 1 ? '' : firstD.getDate() + ' ' + MONTHS_G[firstD.getMonth()];
+  const lLbl = lastD.getDate() + ' ' + MONTHS_G[lastD.getMonth()];
+  s += '<text x="' + pl + '" y="' + (H - 6) + '" text-anchor="start" font-size="10" fill="#A89F91">' + fLbl + '</text>' +
+    '<text x="' + (W - pr) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10" fill="#A89F91">' + lLbl + '</text>';
+  return s + '</svg>';
+}
+
+function diagHtml() {
+  const scores = getDraftScores();
+  const avg = avgScores(scores);
+  const last = latestAssessment();
+  const prevList = db.assessments.slice().sort((a, b) => b.createdAt - a.createdAt);
+  const compareTarget = prevList.length > 1 ? prevList[1] : null;
+  const showCompare = comparePrev && compareTarget;
+
+  let weakest = GOAL_COLORS[0];
+  GOAL_COLORS.forEach((c) => { if ((scores[c.id] || 0) < (scores[weakest.id] || 0)) weakest = c; });
+
+  let html = '<div class="card">' +
+    '<div class="hero-harmony">' +
+    '<div class="hh-fig" id="hh-avg">' + avg.toFixed(1) + '<span> / 10</span></div>' +
+    '<div class="hh-info"><div class="hh-title">Гармония жизни</div>' +
+    '<div class="hh-sub">' + (last ? 'Последний замер: ' + fmtDay(dk(new Date(last.createdAt))) : 'Перемещайте ползунки и сохраните первый замер') + '</div>' +
+    '<div class="meter"><i id="hh-meter" style="width:' + (avg * 10) + '%"></i></div></div></div></div>';
+
+  html += '<div class="card">' +
+    '<div class="sec-title" style="margin-top:0"><span>Баланс сфер</span>' +
+    (compareTarget ? '<label class="check-row"><input type="checkbox" id="cmp-toggle"' + (comparePrev ? ' checked' : '') + '>С прошлым</label>' : '') +
+    '</div>' +
+    '<div class="chart-box" id="radar-box">' + radarSvg(scores, showCompare ? compareTarget.scores : null) + '</div>' +
+    '<div class="chart-legend">' +
+    '<span class="lg"><i style="background:' + COL_CURRENT + '"></i>Текущая оценка</span>' +
+    (showCompare ? '<span class="lg"><i style="background:' + COL_PREV + '"></i>Прошлый замер · ' + fmtDay(dk(new Date(compareTarget.createdAt))) + '</span>' : '') +
+    '</div>' +
+    '<div class="sphere-list">';
+
+  GOAL_COLORS.forEach((c) => {
+    const val = scores[c.id] || 5;
+    const old = compareTarget ? compareTarget.scores[c.id] : null;
+    const diff = old != null ? val - old : 0;
+    const deltaHtml = diff > 0 ? '<span class="sph-delta">+' + diff + '</span>'
+      : diff < 0 ? '<span class="sph-delta neg">−' + Math.abs(diff) + '</span>' : '';
+    html += '<div class="sphere-item">' +
+      '<div class="sph-head"><span class="dot" style="background:' + c.v + '"></span>' +
+      '<span class="sph-name">' + esc(c.label) + '</span>' +
+      '<span class="sph-val"><b id="sv-' + c.id + '">' + val + '</b> <span>/ 10</span>' + deltaHtml + '</span></div>' +
+      '<input type="range" class="sphere-range" min="1" max="10" step="1" value="' + val + '" data-sphere="' + c.id + '" aria-label="' + esc(c.label) + '">' +
+      '<div class="range-scale"><span>1</span><span>10</span></div></div>';
+  });
+  html += '</div></div>';
+
+  html += '<div class="weak-card">' +
+    '<b>Больше внимания просит: «' + esc(weakest.label) + '» · ' + (scores[weakest.id] || 0) + '/10</b>' +
+    '<p>Небольшая конкретная цель и одна привычка помогут мягко подтянуть эту сферу.</p>' +
+    '<button class="btn-mini" id="weak-goal">' + I.plus + 'Создать цель для этой сферы</button></div>';
+
+  html += '<button class="btn btn-primary" id="save-assess" style="margin-bottom:14px">Сохранить замер</button>';
+
+  if (prevList.length) {
+    const series = prevList.slice().reverse().map((a) => ({ createdAt: a.createdAt, avg: avgScores(a.scores) }));
+    html += '<div class="card"><div class="hm-head"><div class="hm-month">Динамика гармонии</div>' +
+      '<span class="chip green">' + prevList.length + ' ' + plural(prevList.length, ['замер', 'замера', 'замеров']) + '</span></div>' +
+      '<div class="chart-box" id="harmony-box">' + harmonyChartSvg(series) + '<div class="chart-tip" id="harmony-tip"></div></div></div>';
+
+    html += '<div class="sec-title"><span>История замеров</span></div>';
+    html += prevList.map((a, idx) => {
+      const av = avgScores(a.scores);
+      const old = prevList[idx + 1];
+      const diff = old ? av - avgScores(old.scores) : null;
+      const dHtml = diff !== null && Math.abs(diff) >= 0.05
+        ? '<span class="chip ' + (diff > 0 ? 'green' : 'red') + '">' + (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + '</span>'
+        : '';
+      return '<div class="row"><div class="grow"><div class="row-title">' + fmtDay(dk(new Date(a.createdAt))) + '</div>' +
+        '<div class="row-sub"><span>' + av.toFixed(1) + ' / 10</span>' + dHtml + '</div></div>' +
+        '<button class="row-act" data-load-a="' + a.id + '" aria-label="Открыть замер">' + I.pencil + '</button>' +
+        '<button class="row-act" data-del-a="' + a.id + '" aria-label="Удалить замер">' + I.trash + '</button></div>';
+    }).join('');
+  } else {
+    html += emptyBlock(I.sparkle, 'Пока нет сохранённых замеров', 'Оцените 6 сфер выше и нажмите «Сохранить замер» — через неделю или месяц вы увидите динамику и сравнение колёс.', '', '');
+  }
+  return html;
+}
+
+function refreshDiagCharts() {
+  const scores = getDraftScores();
+  const avg = avgScores(scores);
+  const prevList = db.assessments.slice().sort((a, b) => b.createdAt - a.createdAt);
+  const prev = comparePrev && prevList.length > 1 ? prevList[1].scores : null;
+  const box = $('#radar-box');
+  if (box) box.innerHTML = radarSvg(scores, prev);
+  const avgEl = $('#hh-avg');
+  if (avgEl) avgEl.innerHTML = avg.toFixed(1) + '<span> / 10</span>';
+  const meter = $('#hh-meter');
+  if (meter) meter.style.width = (avg * 10) + '%';
+
+  let weakest = GOAL_COLORS[0];
+  GOAL_COLORS.forEach((c) => { if ((scores[c.id] || 0) < (scores[weakest.id] || 0)) weakest = c; });
+  const wb = $('#weak-goal');
+  const wc = $('.weak-card b');
+  if (wc) wc.textContent = 'Больше внимания просит: «' + weakest.label + '» · ' + (scores[weakest.id] || 0) + '/10';
+}
+
+function bindDiag() {
+  $$('#view-stats [data-sphere]').forEach((r) => r.addEventListener('input', () => {
+    const id = r.dataset.sphere;
+    const val = Math.max(1, Math.min(10, +r.value));
+    draftScores = Object.assign({}, getDraftScores(), { [id]: val });
+    const lbl = $('#sv-' + id);
+    if (lbl) lbl.textContent = val;
+    refreshDiagCharts();
+  }));
+  const cmp = $('#cmp-toggle');
+  if (cmp) cmp.addEventListener('change', () => { comparePrev = cmp.checked; renderStats(); });
+  $('#weak-goal').addEventListener('click', () => {
+    const scores = getDraftScores();
+    let weakest = GOAL_COLORS[0];
+    GOAL_COLORS.forEach((c) => { if ((scores[c.id] || 0) < (scores[weakest.id] || 0)) weakest = c; });
+    openGoalSheet({ title: 'Поддержать сферу: ' + weakest.label, color: weakest.id, motivation: 'Самодиагностика: сейчас оценка ' + (scores[weakest.id] || 0) + ' из 10.' });
+  });
+  $('#save-assess').addEventListener('click', () => {
+    db.assessments.push({ id: uid(), createdAt: Date.now(), scores: Object.assign({}, getDraftScores()) });
+    saveDB();
+    renderStats();
+    toast('Замер сохранён');
+  });
+  $$('#view-stats [data-load-a]').forEach((b) => b.addEventListener('click', () => {
+    const a = db.assessments.find((x) => x.id === b.dataset.loadA);
+    if (!a) return;
+    draftScores = Object.assign({}, a.scores);
+    renderStats();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast('Замер загружен в редактор');
+  }));
+  $$('#view-stats [data-del-a]').forEach((b) => b.addEventListener('click', () => {
+    const a = db.assessments.find((x) => x.id === b.dataset.delA);
+    if (!a) return;
+    openConfirm('Удалить замер?', 'Замер от ' + fmtDay(dk(new Date(a.createdAt))) + ' будет удалён из истории.', 'Удалить', () => {
+      db.assessments = db.assessments.filter((x) => x.id !== a.id);
+      saveDB();
+      renderStats();
+      toast('Замер удалён');
+    });
+  }));
+
+  const box = $('#harmony-box'), tip = $('#harmony-tip');
+  if (box && tip) {
+    const list = db.assessments.slice().sort((a, b) => a.createdAt - b.createdAt);
+    box.addEventListener('pointerover', (e) => {
+      const t = e.target.closest('.hit-pt');
+      if (!t) return;
+      const a = list[+t.dataset.i];
+      const svgEl = box.querySelector('svg');
+      const r = svgEl.getBoundingClientRect();
+      const scale = r.width / 340;
+      tip.textContent = fmtDay(dk(new Date(a.createdAt))) + ' · ' + avgScores(a.scores).toFixed(1) + ' / 10';
+      tip.style.left = (+t.getAttribute('cx') * scale) + 'px';
+      tip.style.top = (+t.getAttribute('cy') * scale) + 'px';
+      tip.classList.add('show');
+    });
+    box.addEventListener('pointerleave', () => tip.classList.remove('show'));
+  }
+}
+
+/* ---------- Progress sub-view ---------- */
+function weekActivitySvg(days) {
+  const wdNames = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+  const buckets = wdNames.map((lbl) => ({ lbl, done: 0, total: 0 }));
+  const start = new Date();
+  start.setDate(start.getDate() - (days - 1));
+  for (let d = new Date(start.getFullYear(), start.getMonth(), start.getDate()); d <= new Date(); d.setDate(d.getDate() + 1)) {
+    const k = dk(d);
+    const b = buckets[jsToWdIdx(d.getDay())];
+    const hab = db.habits.filter((h) => isSched(h, d) && dk(new Date(h.createdAt)) <= k);
+    const st = db.steps.filter((s) => s.due === k);
+    b.total += hab.length + st.length;
+    b.done += hab.filter((h) => isChecked(h, k)).length + st.filter((s) => s.done).length;
+  }
+  const maxV = Math.max(4, Math.ceil(Math.max(...buckets.map((x) => x.done)) * 1.15));
+  const W = 340, H = 158, pl = 26, pr = 10, pt = 16, pb = 26;
+  const pw = W - pl - pr, ph = H - pt - pb;
+  const y = (v) => pt + ph * (1 - v / maxV);
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Активность по дням недели">';
+  [0, Math.round(maxV / 2), maxV].forEach((lv) => {
+    s += '<line x1="' + pl + '" y1="' + y(lv) + '" x2="' + (W - pr) + '" y2="' + y(lv) + '" stroke="var(--line)" stroke-width="1"/>' +
+      '<text x="' + (pl - 7) + '" y="' + (y(lv) + 3.5) + '" text-anchor="end" font-size="10" fill="#A89F91">' + lv + '</text>';
+  });
+  const slot = pw / 7, bw = 20;
+  buckets.forEach((b, i) => {
+    const bx = pl + slot * i + (slot - bw) / 2;
+    const by = y(b.done), bh = Math.max(2, pt + ph - by);
+    const p = 'M' + bx.toFixed(1) + ',' + (pt + ph).toFixed(1) +
+      ' L' + bx.toFixed(1) + ',' + (by + 4).toFixed(1) +
+      ' Q' + bx.toFixed(1) + ',' + by.toFixed(1) + ' ' + (bx + 4).toFixed(1) + ',' + by.toFixed(1) +
+      ' L' + (bx + bw - 4).toFixed(1) + ',' + by.toFixed(1) +
+      ' Q' + (bx + bw).toFixed(1) + ',' + by.toFixed(1) + ' ' + (bx + bw).toFixed(1) + ',' + (by + 4).toFixed(1) +
+      ' L' + (bx + bw).toFixed(1) + ',' + (pt + ph).toFixed(1) + ' Z';
+    const cx = pl + slot * (i + 0.5);
+    s += '<path d="' + p + '" fill="' + (b.done ? '#E08E6D' : 'var(--soft)') + '" class="hit-bar" data-i="' + i + '"><title>' + b.lbl + ': ' + b.done + ' из ' + b.total + '</title></path>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10.5" font-weight="600" fill="#7A7267">' + b.lbl + '</text>';
+  });
+  return { svg: s + '</svg>', buckets };
+}
+
+function moodChartSvg() {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const k = dk(d);
+    days.push({ k, lbl: WD_SHORT[jsToWdIdx(d.getDay())], m: db.moods[k] || null });
+  }
+  const W = 340, H = 150, pl = 24, pr = 10, pt = 14, pb = 26;
+  const pw = W - pl - pr, ph = H - pt - pb, slot = pw / 7;
+  const y = (v) => pt + ph * (1 - (v - 1) / 4);
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Настроение и энергия за неделю">';
+  [1, 3, 5].forEach((lv) => {
+    s += '<line x1="' + pl + '" y1="' + y(lv) + '" x2="' + (W - pr) + '" y2="' + y(lv) + '" stroke="var(--line)" stroke-width="1"/>' +
+      '<text x="' + (pl - 6) + '" y="' + (y(lv) + 3.5) + '" text-anchor="end" font-size="10" fill="#A89F91">' + lv + '</text>';
+  });
+  days.forEach((d, i) => {
+    const cx = pl + slot * (i + 0.5);
+    s += '<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10.5" font-weight="600" fill="#7A7267">' + d.lbl + '</text>';
+    if (d.m) {
+      const mw = 10, gx = cx - mw - 1;
+      s += '<rect x="' + gx.toFixed(1) + '" y="' + y(d.m.mood).toFixed(1) + '" width="' + mw + '" height="' + (pt + ph - y(d.m.mood)).toFixed(1) + '" rx="3" fill="' + COL_CURRENT + '" class="hit-mood" data-i="' + i + '"><title>Настроение: ' + d.m.mood + '/5</title></rect>' +
+        '<rect x="' + (cx + 1).toFixed(1) + '" y="' + y(d.m.energy).toFixed(1) + '" width="' + mw + '" height="' + (pt + ph - y(d.m.energy)).toFixed(1) + '" rx="3" fill="var(--green)" class="hit-mood" data-i="' + i + '"><title>Энергия: ' + d.m.energy + '/5</title></rect>';
+    } else {
+      s += '<rect x="' + (cx - 11).toFixed(1) + '" y="' + (pt + ph - 4) + '" width="22" height="4" rx="2" fill="var(--soft)"/>';
+    }
+  });
+  return s + '</svg>';
+}
+
+function progHtml() {
+  const days = progDays;
+  const start = new Date();
+  start.setDate(start.getDate() - (days - 1));
+  const startK = dk(start), tK = todayK();
+
+  let marks = 0, dueTotal = 0, dueDone = 0;
+  Object.keys(db.checks).forEach((k) => { if (k >= startK && k <= tK) marks += Object.keys(db.checks[k]).length; });
+  db.steps.forEach((s) => {
+    if (s.due && s.due >= startK && s.due <= tK) { dueTotal++; if (s.done) dueDone++; }
+    else if (s.done && s.doneAt && dk(new Date(s.doneAt)) >= startK && dk(new Date(s.doneAt)) <= tK) { dueTotal++; dueDone++; }
+  });
+  const totalItems = marks + dueTotal;
+  const donePct = totalItems ? Math.round((marks + dueDone) / totalItems * 100) : 0;
+  const curStreak = db.habits.length ? Math.max(0, ...db.habits.map(habitStreak)) : 0;
+  const doneStepsTotal = db.steps.filter((s) => s.done).length;
+
+  let html = '<div class="segmented" style="margin-top:0">' +
+    '<button data-pdays="7" class="' + (days === 7 ? 'active' : '') + '">7 дней</button>' +
+    '<button data-pdays="30" class="' + (days === 30 ? 'active' : '') + '">30 дней</button></div>';
 
   html += '<div class="stat-row">' +
-    '<div class="stat-cell"><div class="stat-num">' + best + '</div><div class="stat-lbl">лучшая серия</div></div>' +
-    '<div class="stat-cell"><div class="stat-num">' + doneSteps + '</div><div class="stat-lbl">задач выполнено</div></div>' +
-    '<div class="stat-cell"><div class="stat-num">' + marks30 + '</div><div class="stat-lbl">отметок за 30 дней</div></div>' +
-    '</div><div style="height:8px"></div>';
+    '<div class="stat-cell"><div class="stat-num">' + donePct + '%</div><div class="stat-lbl">пунктов выполнено</div></div>' +
+    '<div class="stat-cell"><div class="stat-num">' + curStreak + '</div><div class="stat-lbl">текущий стрик (дней)</div></div>' +
+    '<div class="stat-cell"><div class="stat-num">' + marks + '</div><div class="stat-lbl">отметок привычек</div></div></div>';
 
+  const tm = db.moods[tK] || { mood: 3, energy: 3 };
+  html += '<div class="sec-title"><span>Состояние сегодня</span></div>' +
+    '<div class="card">' +
+    '<div class="wk-lbl">Настроение' + (db.moods[tK] ? ' · отмечено' : '') + '</div>' +
+    '<div class="mood-opts">' + [1, 2, 3, 4, 5].map((n) =>
+      '<button class="mood-opt' + (db.moods[tK] && db.moods[tK].mood === n ? ' on' : '') + '" data-mood="' + n + '">' + I['face' + n] + '<span>' + MOOD_LABELS[n] + '</span></button>').join('') + '</div>' +
+    '<div class="wk-lbl">Энергия</div>' +
+    '<div class="energy-opts">' + [1, 2, 3, 4, 5].map((n) =>
+      '<button class="eng-opt' + (db.moods[tK] && db.moods[tK].energy === n ? ' on' : '') + '" data-energy="' + n + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="hint" style="font-size:11.5px;color:var(--text-3);margin-top:6px">1 — очень низкая, 5 — высокая. Нажмите на оценку настроения, чтобы сохранить чек-ин.</div>' +
+    '</div>';
+
+  if (Object.keys(db.moods).length) {
+    html += '<div class="card"><div class="hm-head"><div class="hm-month">Настроение и энергия · 7 дней</div></div>' +
+      '<div class="chart-box" id="mood-box">' + moodChartSvg() + '<div class="chart-tip" id="mood-tip"></div></div>' +
+      '<div class="chart-legend"><span class="lg"><i style="background:' + COL_CURRENT + '"></i>Настроение</span>' +
+      '<span class="lg"><i style="background:var(--green)"></i>Энергия</span></div></div>';
+  }
+
+  const wk = weekActivitySvg(days);
+  html += '<div class="card"><div class="hm-head"><div class="hm-month">Активность по дням недели</div></div>' +
+    '<div class="chart-box" id="week-box">' + wk.svg + '<div class="chart-tip" id="week-tip"></div></div></div>';
+
+  html += '<div class="sec-title"><span>Прогресс по сферам жизни</span></div><div class="card">';
+  GOAL_COLORS.forEach((c) => {
+    const gs = db.goals.filter((g) => g.color === c.id);
+    const avg = gs.length ? Math.round(gs.reduce((sum, g) => sum + goalProgress(g), 0) / gs.length) : null;
+    html += '<div class="sphere-prog-row">' +
+      '<div class="spr-top"><span class="dot" style="background:' + c.v + '"></span>' +
+      '<span class="grow">' + esc(c.label) + '</span>' +
+      '<span>' + (avg !== null ? avg + '% · ' + gs.length + ' ' + plural(gs.length, ['цель', 'цели', 'целей']) : 'нет целей') + '</span></div>' +
+      '<div class="pbar"><i style="width:' + (avg || 0) + '%;background:' + c.v + '"></i></div></div>';
+  });
+  html += '</div>';
+
+  html += '<div class="sec-title"><span>Прогресс по целям</span></div>';
+  if (db.goals.length) {
+    html += '<div class="card">';
+    db.goals.forEach((g) => {
+      const p = goalProgress(g);
+      html += '<div class="sphere-prog-row"><div class="spr-top"><span class="dot" style="background:' + colorOf(g) + '"></span>' +
+        '<span class="grow">' + esc(g.title) + '</span><span>' + p + '%</span></div>' +
+        '<div class="pbar"><i style="width:' + p + '%;background:' + colorOf(g) + '"></i></div></div>';
+    });
+    html += '</div>';
+  } else {
+    html += '<div class="info-card" style="margin:0 2px 12px">Создайте цели, чтобы видеть прогресс по каждой сфере.</div>';
+  }
+
+  const best = db.habits.length ? Math.max(0, ...db.habits.map(habitStreak)) : 0;
   html += '<div class="sec-title"><span>Привычки</span></div>';
   if (db.habits.length) {
+    html += '<div class="stat-row"><div class="stat-cell"><div class="stat-num">' + best + '</div><div class="stat-lbl">лучшая серия</div></div>' +
+      '<div class="stat-cell"><div class="stat-num">' + doneStepsTotal + '</div><div class="stat-lbl">задач выполнено всего</div></div></div>';
     html += db.habits.slice().sort((a, b) => habitStreak(b) - habitStreak(a)).map((h) => {
       const g = getGoal(h.goalId);
       const p = habitPct(h, 30);
-      const dots = (() => {
-        let out = '';
-        const d = new Date();
-        d.setDate(d.getDate() - 6);
-        for (let i = 0; i < 7; i++) {
-          const k = dk(d);
-          let cls = '';
-          if (isChecked(h, k)) cls = 'on';
-          else if (isSched(h, d) && k <= todayK()) cls = 'miss';
-          out += '<i class="' + cls + '"></i>';
-          d.setDate(d.getDate() + 1);
-        }
-        return out;
-      })();
-      return '<div class="row">' +
-        '<div class="grow"><div class="row-title">' + esc(h.title) + '</div>' +
-        '<div class="row-sub">' +
-        (g ? '<span class="dot" style="background:' + colorOf(g) + '"></span>' + esc(g.title) : '') +
-        (p !== null ? '<span>' + p + '% за 30 дней</span>' : '') +
-        '</div></div>' +
+      let dots = '';
+      const d = new Date();
+      d.setDate(d.getDate() - 6);
+      for (let i = 0; i < 7; i++) {
+        const k = dk(d);
+        let cls = '';
+        if (isChecked(h, k)) cls = 'on';
+        else if (isSched(h, d) && k <= tK) cls = 'miss';
+        dots += '<i class="' + cls + '"></i>';
+        d.setDate(d.getDate() + 1);
+      }
+      return '<div class="row"><div class="grow"><div class="row-title">' + esc(h.title) + '</div>' +
+        '<div class="row-sub">' + (g ? '<span class="dot" style="background:' + colorOf(g) + '"></span>' + esc(g.title) : '') +
+        (p !== null ? '<span>' + p + '% за 30 дней</span>' : '') + '</div></div>' +
         '<div class="wdots">' + dots + '</div>' +
-        '<div class="row-act"><span class="streak">' + I.flame + habitStreak(h) + '</span></div>' +
-        '</div>';
+        '<div class="row-act"><span class="streak">' + I.flame + habitStreak(h) + '</span></div></div>';
     }).join('');
   } else {
     html += '<div class="info-card" style="margin:0 2px 12px">Добавьте привычки, чтобы видеть серии и проценты.</div>';
@@ -599,8 +1026,61 @@ function renderStats() {
   } else {
     html += '<div class="info-card" style="margin:0 2px 12px">Здесь появятся ваши записи-рефлексии. Это просто текст — без ИИ и анализа.</div>';
   }
+  return html;
+}
 
-  v.innerHTML = html;
+function bindProg() {
+  $$('#view-stats [data-pdays]').forEach((b) => b.addEventListener('click', () => { progDays = +b.dataset.pdays; renderStats(); }));
+
+  const saveMood = (patch) => {
+    const tK = todayK();
+    db.moods[tK] = Object.assign({ mood: 3, energy: 3 }, db.moods[tK] || {}, patch, { ts: Date.now() });
+    saveDB();
+    renderStats();
+    toast('Состояние сохранено');
+  };
+  $$('#view-stats [data-mood]').forEach((b) => b.addEventListener('click', () => saveMood({ mood: +b.dataset.mood })));
+  $$('#view-stats [data-energy]').forEach((b) => b.addEventListener('click', () => {
+    const cur = db.moods[todayK()] ? db.moods[todayK()].energy : 0;
+    if (cur === +b.dataset.energy) return;
+    const tK = todayK();
+    db.moods[tK] = Object.assign({ mood: 3 }, db.moods[tK] || {}, { energy: +b.dataset.energy, ts: Date.now() });
+    saveDB();
+    renderStats();
+    toast('Энергия сохранена');
+  }));
+
+  const bindTip = (boxId, tipId, selector, items, fmt) => {
+    const box = $(boxId), tip = $(tipId);
+    if (!box || !tip) return;
+    const svgEl = box.querySelector('svg');
+    const vb = svgEl.viewBox.baseVal;
+    box.addEventListener('pointerover', (e) => {
+      const t = e.target.closest(selector);
+      if (!t) return;
+      const it = items[+t.dataset.i];
+      const r = svgEl.getBoundingClientRect();
+      const scale = r.width / vb.width;
+      const bx = parseFloat(t.getAttribute('x')) || 0;
+      const bw = parseFloat(t.getAttribute('width')) || 20;
+      const by = parseFloat(t.getAttribute('y')) || 0;
+      tip.textContent = fmt(it);
+      tip.style.left = ((bx + bw / 2) * scale) + 'px';
+      tip.style.top = (by * scale) + 'px';
+      tip.classList.add('show');
+    });
+    box.addEventListener('pointerleave', () => tip.classList.remove('show'));
+  };
+  const wdFull = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const wk = weekActivitySvg(progDays);
+  bindTip('#week-box', '#week-tip', '.hit-bar', wk.buckets, (b) => wdFull[['пн','вт','ср','чт','пт','сб','вс'].indexOf(b.lbl)] + ' · ' + b.done + ' из ' + b.total + ' выполнено');
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    days.push({ lbl: WD_SHORT[jsToWdIdx(d.getDay())], m: db.moods[dk(d)] });
+  }
+  bindTip('#mood-box', '#mood-tip', '.hit-mood', days, (it) => it.m ? 'Настроение ' + it.m.mood + '/5 · Энергия ' + it.m.energy + '/5' : '');
+
   $('#add-note').addEventListener('click', () => openNoteSheet());
   $$('#view-stats [data-note]').forEach((b) => b.addEventListener('click', () => openNoteSheet(db.notes.find((n) => n.id === b.dataset.note))));
   bindHeatmap();
@@ -679,7 +1159,8 @@ function renderSettings() {
   $('#st-file').addEventListener('change', importJSON);
   $('#st-clear').addEventListener('click', () => {
     openConfirm('Очистить всё?', 'Будут удалены все цели, привычки, задачи, отметки и записи дневника на этом устройстве. Сначала сделайте экспорт, если данные нужны.', 'Удалить всё', () => {
-      db = { goals: [], habits: [], steps: [], checks: {}, notes: [] };
+      db = { goals: [], habits: [], steps: [], checks: {}, notes: [], assessments: [], moods: {} };
+      draftScores = null;
       saveDB();
       renderAll();
       toast('Данные удалены');
@@ -712,8 +1193,11 @@ function importJSON(e) {
         db = {
           goals: d.goals, habits: d.habits, steps: d.steps,
           checks: d.checks && typeof d.checks === 'object' ? d.checks : {},
-          notes: Array.isArray(d.notes) ? d.notes : []
+          notes: Array.isArray(d.notes) ? d.notes : [],
+          assessments: Array.isArray(d.assessments) ? d.assessments : [],
+          moods: d.moods && typeof d.moods === 'object' ? d.moods : {}
         };
+        draftScores = null;
         saveDB();
         renderAll();
         toast('Данные импортированы');
@@ -727,7 +1211,7 @@ function importJSON(e) {
 
 /* ================= forms ================= */
 function openGoalSheet(goal) {
-  const isEdit = !!goal;
+  const isEdit = !!(goal && goal.id);
   let colorSel = goal ? goal.color : 'health';
   if (LEGACY_GOAL_COLORS[colorSel]) {
     const mapped = Object.keys(LEGACY_GOAL_COLORS);
@@ -970,7 +1454,12 @@ function openActionSheet() {
   if (tab === 'goals') {
     items = [{ ic: I.target, t: 'Новая цель', fn: () => openGoalSheet() }];
   } else if (tab === 'stats') {
-    items = [{ ic: I.book, t: 'Запись в дневник', fn: () => openNoteSheet() }];
+    items = statsView === 'diag'
+      ? [{ ic: I.sparkle, t: 'Сохранить замер самодиагностики', s: 'Оцените сферы ползунками выше и нажмите кнопку', fn: () => {
+          const b = $('#save-assess');
+          if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.click(); }
+        } }]
+      : [{ ic: I.book, t: 'Запись в дневник', fn: () => openNoteSheet() }];
   } else {
     items = [
       { ic: I.clock, t: 'Новая задача', s: 'Разовый шаг к цели', fn: () => openStepSheet() },
