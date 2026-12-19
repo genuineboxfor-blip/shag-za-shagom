@@ -1137,7 +1137,7 @@ function renderSettings() {
   v.innerHTML =
     '<div class="page-top"><div class="h1">Настройки</div><div class="h-sub">Данные и приложение</div></div>' +
     '<div style="height:16px"></div>' +
-    '<div class="card app-card"><img src="icons/icon-192.png" alt="иконка" onerror="this.style.display=\'none\'">' +
+    '<div class="card app-card"><img src="./icon-192.png" alt="иконка" onerror="this.style.display=\'none\'">' +
     '<div><b>Шаг за шагом</b><span>Цели и привычки · версия ' + VERSION + '</span></div></div>' +
     '<div class="sec-title"><span>Данные</span></div>' +
     '<button class="set-row" id="st-export">' + I.download + '<div class="grow"><b>Экспорт данных (.json)</b><span>Сохранить резервную копию в файл</span></div></button>' +

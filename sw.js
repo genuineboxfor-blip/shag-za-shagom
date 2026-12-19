@@ -1,13 +1,13 @@
-const CACHE = 'shag-za-shagom-v6';
+const CACHE = 'shag-za-shagom-v7';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.json',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
   './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png'
 ];
