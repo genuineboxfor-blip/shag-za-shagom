@@ -1,37 +1,36 @@
 /* ============ Шаг за шагом — theme variables ============ */
 :root {
-  --bg: #F6F4EE;
+  --bg: #FAF7F2;
   --card: #FFFFFF;
-  --soft: #F1ECE1;
-  --line: #ECE6DA;
-  --text: #33302A;
-  --text-2: #8E877B;
-  --text-3: #B9B1A3;
-  --accent: #B98B5E;
-  --accent-2: #D9B38C;
-  --accent-deep: #A97C50;
-  --accent-soft: #F3EADC;
-  --grad: linear-gradient(135deg, #DDBD95, #B98B5E);
-  --green: #7CA76B;
-  --green-soft: #E8F0DE;
-  --red: #C96F6F;
-  --red-soft: #F7E4E4;
+  --soft: #F2ECE1;
+  --line: #E8E0D5;
+  --text: #2D2A26;
+  --text-2: #7A7267;
+  --text-3: #A89F91;
+  --accent: #E08E6D;
+  --accent-2: #EBAE97;
+  --accent-deep: #C4704E;
+  --accent-soft: #FBECE6;
+  --green: #7BA087;
+  --green-soft: #E9F0EB;
+  --red: #C47070;
+  --red-soft: #F9EAEA;
   --r: 20px;
   --rs: 14px;
-  --sh: 0 8px 28px rgba(74, 60, 38, .10);
+  --sh: 0 4px 20px rgba(45, 42, 38, 0.04);
   --nav-h: 62px;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { background: #E7E1D4; }
+html { background: #F2ECE1; }
 body {
-  font-family: -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Nunito', 'Inter', -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   font-size: 15px;
-  line-height: 1.45;
+  line-height: 1.5;
   overscroll-behavior-y: none;
 }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
@@ -42,7 +41,7 @@ input, select, textarea { font: inherit; color: inherit; }
   min-height: 100vh;
   position: relative;
   background: var(--bg);
-  box-shadow: 0 0 40px rgba(74, 60, 38, .12);
+  box-shadow: 0 0 40px rgba(45, 42, 38, .10);
 }
 #views { padding-bottom: calc(var(--nav-h) + var(--sab) + 84px); }
 .view { display: none; padding: 0 16px; }
@@ -50,17 +49,18 @@ input, select, textarea { font: inherit; color: inherit; }
 .hidden { display: none !important; }
 
 /* ============ top bar / date ============ */
-.page-top { padding-top: calc(16px + var(--sat)); }
-.h1 { font-size: 23px; font-weight: 800; letter-spacing: -.02em; }
-.h-sub { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+.page-top { padding-top: calc(18px + var(--sat)); }
+.brand { font-size: 27px; font-weight: 800; letter-spacing: -.025em; line-height: 1.2; }
+.h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.h-sub { font-size: 13px; color: var(--text-2); margin-top: 3px; }
 .datebar {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; padding: calc(14px + var(--sat)) 0 4px;
+  gap: 8px; padding: calc(10px + var(--sat)) 0 4px;
 }
-.date-label { font-size: 16px; font-weight: 700; text-align: center; }
-.date-sub { font-size: 11.5px; color: var(--text-2); font-weight: 500; }
+.date-label { font-size: 15px; font-weight: 700; text-align: center; }
+.date-sub { font-size: 12px; color: var(--text-2); font-weight: 500; }
 .icon-btn {
-  width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: var(--rs); flex-shrink: 0;
   background: var(--card); box-shadow: var(--sh);
   display: flex; align-items: center; justify-content: center; color: var(--text-2);
 }
@@ -82,7 +82,7 @@ input, select, textarea { font: inherit; color: inherit; }
   flex: 1; padding: 9px 0; border-radius: 11px;
   font-weight: 600; font-size: 14px; color: var(--text-2);
 }
-.segmented button.active { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(74, 60, 38, .10); }
+.segmented button.active { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(45, 42, 38, .08); }
 
 /* ============ cards ============ */
 .card {
@@ -144,10 +144,11 @@ input, select, textarea { font: inherit; color: inherit; }
   width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
   border: 2px solid var(--text-3);
   display: flex; align-items: center; justify-content: center;
-  color: #fff; transition: .15s;
+  color: #FFFFFF; transition: .15s;
 }
 .cbx svg { width: 14px; height: 14px; opacity: 0; }
-.cbx.on { background: var(--grad); border-color: transparent; }
+.cbx.on { background: var(--accent); border-color: transparent; }
+.cbx[data-h].on { background: var(--green); border-color: transparent; }
 .cbx.on svg { opacity: 1; }
 
 /* ============ goals carousel ============ */
@@ -213,8 +214,8 @@ input, select, textarea { font: inherit; color: inherit; }
   right: calc(max((100% - 480px) / 2, 0px) + 16px);
   bottom: calc(var(--nav-h) + var(--sab) + 16px);
   width: 54px; height: 54px; border-radius: 50%;
-  background: var(--grad); color: #fff;
-  box-shadow: 0 10px 24px rgba(185, 139, 94, .45);
+  background: var(--accent); color: #FFFFFF;
+  box-shadow: 0 10px 24px rgba(224, 142, 109, .40);
   display: flex; align-items: center; justify-content: center;
 }
 #fab svg { width: 24px; height: 24px; }
@@ -224,7 +225,7 @@ input, select, textarea { font: inherit; color: inherit; }
   width: min(480px, 100%);
   background: var(--card);
   border-radius: 22px 22px 0 0;
-  box-shadow: 0 -6px 30px rgba(74, 60, 38, .14);
+  box-shadow: 0 -6px 30px rgba(45, 42, 38, .12);
   display: flex;
   padding: 8px 6px calc(6px + var(--sab));
 }
@@ -250,8 +251,9 @@ input, select, textarea { font: inherit; color: inherit; }
   width: min(480px, 100%);
 }
 .sheet {
-  background: var(--bg);
+  background: var(--card);
   border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 40px rgba(45, 42, 38, .10);
   max-height: 90vh; overflow-y: auto;
   padding: 10px 16px calc(18px + var(--sab));
   transform: translateY(100%);
@@ -261,7 +263,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .sheet-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 10px 0 8px; position: sticky; top: 0;
-  background: var(--bg); z-index: 2;
+  background: var(--card); z-index: 2;
 }
 .sheet-title { font-size: 18px; font-weight: 800; }
 .sheet-close {
@@ -279,16 +281,17 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 .field label .count { float: right; font-weight: 500; color: var(--text-3); }
 .field input, .field textarea, .field select {
-  width: 100%; background: var(--card);
+  width: 100%; background: var(--bg);
   border: 1.5px solid var(--line); border-radius: var(--rs);
   padding: 12px 14px; font-size: 15px; outline: none;
+  transition: background .15s, border-color .15s;
 }
-.field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent-2); }
+.field input:focus, .field textarea:focus, .field select:focus { background: var(--card); border-color: var(--accent); }
 .field textarea { min-height: 88px; resize: vertical; }
 .field .hint { font-size: 11.5px; color: var(--text-3); margin-top: 5px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sug {
-  padding: 8px 12px; border-radius: 12px;
+  padding: 8px 12px; border-radius: var(--rs);
   background: var(--soft); color: var(--text-2);
   font-size: 13px; font-weight: 600;
 }
@@ -298,9 +301,19 @@ input, select, textarea { font: inherit; color: inherit; }
   border-radius: 10px; background: var(--soft);
   font-size: 12px; font-weight: 600; color: var(--text-2);
 }
-.wday.on { background: var(--grad); color: #fff; }
+.wday.on { background: var(--accent); color: #FFFFFF; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; transition: .15s; }
 .swatch.on { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--bg); }
+.cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cat-chip {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 12px; border-radius: var(--rs);
+  background: var(--bg); border: 1.5px solid var(--line);
+  font-size: 12.5px; font-weight: 600; color: var(--text-2);
+  text-align: left; line-height: 1.25; transition: .15s;
+}
+.cat-chip i { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+.cat-chip.on { border-color: var(--cc); background: var(--card); color: var(--text); box-shadow: var(--sh); }
 
 /* ============ buttons ============ */
 .btn {
@@ -309,13 +322,13 @@ input, select, textarea { font: inherit; color: inherit; }
   font-weight: 700; font-size: 15px; transition: .15s;
 }
 .btn svg { width: 18px; height: 18px; }
-.btn-primary { background: var(--grad); color: #fff; box-shadow: 0 8px 20px rgba(185, 139, 94, .35); }
+.btn-primary { background: var(--accent); color: #FFFFFF; box-shadow: 0 8px 20px rgba(224, 142, 109, .32); }
 .btn-ghost { background: var(--soft); color: var(--text); }
 .btn-danger { background: var(--red-soft); color: var(--red); }
 .btn + .btn { margin-top: 10px; }
 .btn-mini {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 9px 14px; border-radius: 12px;
+  padding: 9px 14px; border-radius: var(--rs);
   background: var(--accent-soft); color: var(--accent-deep);
   font-weight: 700; font-size: 13px;
 }
@@ -344,7 +357,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .stat-lbl { font-size: 10.5px; color: var(--text-2); margin-top: 2px; line-height: 1.3; }
 .wdots { display: flex; gap: 4px; }
 .wdots i { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); }
-.wdots i.on { background: var(--accent); }
+.wdots i.on { background: var(--green); }
 .wdots i.miss { background: var(--red-soft); }
 
 /* ============ heatmap ============ */
@@ -355,9 +368,9 @@ input, select, textarea { font: inherit; color: inherit; }
 .hm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .hm-wd { font-size: 10.5px; color: var(--text-3); text-align: center; font-weight: 600; }
 .hm-c { aspect-ratio: 1; border-radius: 7px; background: var(--soft); }
-.hm-c.p1 { background: #EAD9C2; }
-.hm-c.p2 { background: #DFC39E; }
-.hm-c.p3 { background: var(--grad); }
+.hm-c.p1 { background: #FBECE6; }
+.hm-c.p2 { background: #F4C8B6; }
+.hm-c.p3 { background: var(--accent); }
 .hm-c.out { opacity: .35; }
 .hm-c.today { box-shadow: inset 0 0 0 2px var(--accent); }
 .hm-legend {
@@ -405,8 +418,8 @@ input, select, textarea { font: inherit; color: inherit; }
 /* ============ goal detail ============ */
 .gd-hero {
   border-radius: var(--r); padding: 18px;
-  margin-bottom: 12px; color: #fff;
-  background: var(--gc, var(--grad));
+  margin-bottom: 12px; color: #FFFFFF;
+  background: var(--gc, var(--accent));
 }
 .gd-hero .gd-title { font-size: 18px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
 .gd-hero .gd-meta {
@@ -428,7 +441,7 @@ input, select, textarea { font: inherit; color: inherit; }
   position: fixed; z-index: 60;
   bottom: calc(var(--nav-h) + var(--sab) + 20px);
   left: 50%; transform: translateX(-50%) translateY(10px);
-  background: var(--text); color: #F6F4EE;
+  background: var(--text); color: #FAF7F2;
   padding: 10px 18px; border-radius: 14px;
   font-size: 13.5px; font-weight: 600;
   opacity: 0; transition: .25s;

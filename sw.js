@@ -1,4 +1,4 @@
-const CACHE = 'shag-za-shagom-v1';
+const CACHE = 'shag-za-shagom-v3';
 const ASSETS = [
   './',
   './index.html',

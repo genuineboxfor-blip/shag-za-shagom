@@ -72,19 +72,22 @@ function saveDB() {
 db = loadDB();
 
 const GOAL_COLORS = [
-  { id: 'caramel', v: '#D9B38C' },
-  { id: 'pink', v: '#DCA9A9' },
-  { id: 'blue', v: '#9FB9DC' },
-  { id: 'sage', v: '#AEC890' },
-  { id: 'lav', v: '#B0A3D0' },
-  { id: 'peach', v: '#E2A87E' },
-  { id: 'mint', v: '#9CC7B4' },
-  { id: 'gray', v: '#B7B1A4' }
+  { id: 'health', label: 'Здоровье и тело', v: '#7BA087' },
+  { id: 'career', label: 'Карьера и финансы', v: '#D99B52' },
+  { id: 'family', label: 'Отношения и семья', v: '#E08E6D' },
+  { id: 'growth', label: 'Личный рост и обучение', v: '#8A9BC4' },
+  { id: 'rest', label: 'Отдых и хобби', v: '#C48B9F' },
+  { id: 'home', label: 'Дом и уют', v: '#A39274' }
 ];
+const LEGACY_GOAL_COLORS = {
+  caramel: '#D99B52', pink: '#C48B9F', blue: '#8A9BC4', sage: '#7BA087',
+  lav: '#8A9BC4', peach: '#E08E6D', mint: '#7BA087', gray: '#A39274'
+};
 const colorOf = (goal) => {
   if (!goal || !goal.color) return GOAL_COLORS[0].v;
   const c = GOAL_COLORS.find((x) => x.id === goal.color);
-  return c ? c.v : GOAL_COLORS[0].v;
+  if (c) return c.v;
+  return LEGACY_GOAL_COLORS[goal.color] || GOAL_COLORS[0].v;
 };
 
 /* ui state */
@@ -258,7 +261,9 @@ function renderToday() {
   const total = habits.length + pendingSteps.length + steps.done.length;
   const pct = total ? Math.round(doneCount / total * 100) : 0;
 
-  let html = '<div class="datebar">' +
+  let html = '<div class="page-top"><div class="brand">Шаг за шагом</div>' +
+    '<div class="h-sub">Твои цели и маленькие шаги к ним</div></div>' +
+    '<div class="datebar">' +
     '<button class="icon-btn" id="day-prev">' + I.chevL + '</button>' +
     '<div><div class="date-label">' + esc(dateLabel) + '</div>' +
     (isToday ? '<div class="date-sub" style="text-align:center">Сегодня</div>' : '') +
@@ -631,7 +636,7 @@ function heatmapHtml() {
     '<div class="hm-nav"><button class="icon-btn" id="hm-prev">' + I.chevL + '</button>' +
     '<button class="icon-btn" id="hm-next">' + I.chevR + '</button></div></div>' +
     '<div class="hm-grid">' + cells + '</div>' +
-    '<div class="hm-legend"><span>меньше</span><i style="background:var(--soft)"></i><i style="background:#EAD9C2"></i><i style="background:#DFC39E"></i><i style="background:var(--accent)"></i><span>больше</span></div>' +
+    '<div class="hm-legend"><span>меньше</span><i style="background:var(--soft)"></i><i style="background:#FBECE6"></i><i style="background:#F4C8B6"></i><i style="background:var(--accent)"></i><span>больше</span></div>' +
     '</div>';
 }
 
@@ -723,7 +728,12 @@ function importJSON(e) {
 /* ================= forms ================= */
 function openGoalSheet(goal) {
   const isEdit = !!goal;
-  let colorSel = goal ? goal.color : 'caramel';
+  let colorSel = goal ? goal.color : 'health';
+  if (LEGACY_GOAL_COLORS[colorSel]) {
+    const mapped = Object.keys(LEGACY_GOAL_COLORS);
+    const idx = mapped.indexOf(colorSel);
+    colorSel = ['career', 'rest', 'growth', 'health', 'growth', 'family', 'health', 'home'][idx];
+  }
   openSheet(
     sheetHead(isEdit ? 'Изменить цель' : 'Новая цель') +
     '<div class="field"><label>Название цели</label>' +
@@ -732,8 +742,8 @@ function openGoalSheet(goal) {
     '<input id="f-deadline" type="date" value="' + esc(goal && goal.deadline ? goal.deadline : '') + '"></div>' +
     '<div class="field"><label>Мотивация <span class="count"><span id="f-count">0</span>/180</span></label>' +
     '<textarea id="f-motivation" maxlength="180" placeholder="Зачем вам эта цель? Что изменится, когда вы её достигнете?">' + esc(goal ? goal.motivation || '' : '') + '</textarea></div>' +
-    '<div class="field"><label>Цвет</label><div class="chips" id="f-colors">' +
-    GOAL_COLORS.map((c) => '<button class="swatch ' + (colorSel === c.id ? 'on' : '') + '" data-c="' + c.id + '" style="background:' + c.v + '"></button>').join('') +
+    '<div class="field"><label>Сфера жизни (колесо баланса)</label><div class="cat-grid" id="f-colors">' +
+    GOAL_COLORS.map((c) => '<button class="cat-chip' + (colorSel === c.id ? ' on' : '') + '" data-c="' + c.id + '" style="--cc:' + c.v + '"><i style="background:' + c.v + '"></i><span>' + esc(c.label) + '</span></button>').join('') +
     '</div></div>' +
     '<button class="btn btn-primary" id="f-save">' + (isEdit ? 'Сохранить' : 'Создать') + '</button>'
   );
@@ -743,9 +753,9 @@ function openGoalSheet(goal) {
   ta.addEventListener('input', updCount);
   updCount();
 
-  $$('#f-colors .swatch').forEach((b) => b.addEventListener('click', () => {
+  $$('#f-colors .cat-chip').forEach((b) => b.addEventListener('click', () => {
     colorSel = b.dataset.c;
-    $$('#f-colors .swatch').forEach((x) => x.classList.toggle('on', x === b));
+    $$('#f-colors .cat-chip').forEach((x) => x.classList.toggle('on', x === b));
   }));
 
   $('#f-save').addEventListener('click', () => {
