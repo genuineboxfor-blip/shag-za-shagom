@@ -70,11 +70,12 @@ function loadDB() {
         if (!d.moods || typeof d.moods !== 'object') d.moods = {};
         if (!Array.isArray(d.notes)) d.notes = [];
         if (!d.checks || typeof d.checks !== 'object') d.checks = {};
+        if (!d.reviews || typeof d.reviews !== 'object' || Array.isArray(d.reviews)) d.reviews = {};
         return d;
       }
     }
   } catch (e) { /* ignore */ }
-  return { goals: [], habits: [], steps: [], checks: {}, notes: [], assessments: [], moods: {} };
+  return { goals: [], habits: [], steps: [], checks: {}, notes: [], assessments: [], moods: {}, reviews: {} };
 }
 function saveDB() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -108,6 +109,10 @@ let statsView = 'diag';
 let progDays = 7;
 let draftScores = null;
 let comparePrev = true;
+const nowInit = new Date();
+let reviewKind = 'month';
+let reviewCursor = { year: nowInit.getFullYear(), month: nowInit.getMonth() + 1, quarter: Math.floor(nowInit.getMonth() / 3) + 1 };
+const reviewDrafts = {};
 let selK = todayK();
 let hmY = new Date().getFullYear();
 let hmM = new Date().getMonth();
@@ -615,11 +620,13 @@ function renderStats() {
   let html = '<div class="page-top"><div class="h1">Аналитика</div>' +
     '<div class="h-sub">Баланс сфер жизни и ваш прогресс</div></div>' +
     '<div class="segmented">' +
-    '<button data-sview="diag" class="' + (statsView === 'diag' ? 'active' : '') + '">Самодиагностика</button>' +
     '<button data-sview="prog" class="' + (statsView === 'prog' ? 'active' : '') + '">Прогресс</button>' +
+    '<button data-sview="diag" class="' + (statsView === 'diag' ? 'active' : '') + '">Баланс</button>' +
+    '<button data-sview="review" class="' + (statsView === 'review' ? 'active' : '') + '">Итоги</button>' +
     '</div>';
 
   if (statsView === 'diag') html += diagHtml();
+  else if (statsView === 'review') html += reviewHtml();
   else html += progHtml();
 
   v.innerHTML = html;
@@ -628,7 +635,250 @@ function renderStats() {
     renderStats();
   }));
   if (statsView === 'diag') bindDiag();
+  else if (statsView === 'review') bindReview();
   else bindProg();
+}
+
+/* ---------- Period Reviews (Monthly & Quarterly) ---------- */
+const reviewKey = (kind, year, part) => (kind === 'month' ? 'm-' : 'q-') + year + '-' + part;
+const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+function reviewPeriod() {
+  const y = reviewCursor.year;
+  let start, end, title, nextLabel;
+  if (reviewKind === 'month') {
+    const m = reviewCursor.month;
+    start = new Date(y, m - 1, 1);
+    end = new Date(y, m, 0);
+    title = MONTHS_FULL[m - 1] + ' ' + y;
+    nextLabel = 'следующий месяц';
+  } else {
+    const q = reviewCursor.quarter;
+    start = new Date(y, (q - 1) * 3, 1);
+    end = new Date(y, q * 3, 0);
+    title = q + ' квартал ' + y;
+    nextLabel = 'следующий квартал';
+  }
+  const key = reviewKey(reviewKind, y, reviewKind === 'month' ? reviewCursor.month : reviewCursor.quarter);
+  return { key, start, end, startK: dk(start), endK: dk(end), title, nextLabel };
+}
+
+function reviewStats(start, end) {
+  const startK = dk(start), endK = dk(end), tK = todayK();
+  const effEndK = endK < tK ? endK : tK;
+  const habitById = {};
+  db.habits.forEach((h) => { habitById[h.id] = h; });
+  const marksByHabit = {};
+  let habitMarks = 0;
+  Object.keys(db.checks).forEach((k) => {
+    if (k >= startK && k <= endK) {
+      Object.keys(db.checks[k]).forEach((hid) => {
+        if (!habitById[hid]) return;
+        habitMarks++;
+        marksByHabit[hid] = (marksByHabit[hid] || 0) + 1;
+      });
+    }
+  });
+  const stepDoneIn = (s) => {
+    if (!s.done) return false;
+    const when = s.doneAt ? dk(new Date(s.doneAt)) : s.due;
+    return !!when && when >= startK && when <= endK;
+  };
+  const stepMarks = db.steps.filter(stepDoneIn).length;
+
+  let bestHabit = null;
+  db.habits.forEach((h) => {
+    const cdK = dk(new Date(h.createdAt));
+    if (cdK > effEndK) return;
+    const fromK = cdK > startK ? cdK : startK;
+    const d = pdk(fromK), stop = pdk(effEndK);
+    let planned = 0;
+    while (d <= stop) {
+      if (isSched(h, d)) planned++;
+      d.setDate(d.getDate() + 1);
+    }
+    if (!planned) return;
+    const done = marksByHabit[h.id] || 0;
+    const rate = done / planned;
+    if (!bestHabit || rate > bestHabit.rate || (rate === bestHabit.rate && done > bestHabit.done)) {
+      bestHabit = { habit: h, done, planned, rate };
+    }
+  });
+
+  const goals = db.goals.map((g) => {
+    const hIds = goalHabits(g).map((h) => h.id);
+    const hDone = hIds.reduce((sum, id) => sum + (marksByHabit[id] || 0), 0);
+    const sDone = goalSteps(g).filter(stepDoneIn).length;
+    return { goal: g, hDone, sDone, pct: goalProgress(g) };
+  });
+  return { habitMarks, stepMarks, bestHabit, goals };
+}
+
+function getReviewDraft(key) {
+  if (!reviewDrafts[key]) {
+    const saved = db.reviews[key];
+    reviewDrafts[key] = saved
+      ? { wins: saved.wins || '', joy: saved.joy || '', lessons: saved.lessons || '', focus: saved.focus || '', satisfaction: saved.satisfaction || 8 }
+      : { wins: '', joy: '', lessons: '', focus: '', satisfaction: 8 };
+  }
+  return reviewDrafts[key];
+}
+
+function reviewHtml() {
+  const p = reviewPeriod();
+  const saved = db.reviews[p.key];
+  const draft = getReviewDraft(p.key);
+  const st = reviewStats(p.start, p.end);
+  const thisYear = new Date().getFullYear();
+  const years = [];
+  for (let y = thisYear + 1; y >= 2023; y--) years.push(y);
+
+  let html = '<div class="segmented" style="margin-top:0">' +
+    '<button data-rkind="month" class="' + (reviewKind === 'month' ? 'active' : '') + '">Месяц</button>' +
+    '<button data-rkind="quarter" class="' + (reviewKind === 'quarter' ? 'active' : '') + '">Квартал</button></div>';
+
+  html += '<div class="rev-nav">' +
+    '<button class="rev-arrow" id="rev-prev" aria-label="Предыдущий период">' + I.chevL + '</button>' +
+    '<div class="rev-nav-mid">' +
+    (reviewKind === 'month'
+      ? '<select id="rev-month" aria-label="Месяц">' + MONTHS_FULL.map((m, i) => '<option value="' + (i + 1) + '"' + (reviewCursor.month === i + 1 ? ' selected' : '') + '>' + m + '</option>').join('') + '</select>'
+      : '<select id="rev-quarter" aria-label="Квартал">' + [1, 2, 3, 4].map((q) => '<option value="' + q + '"' + (reviewCursor.quarter === q ? ' selected' : '') + '>Q' + q + '</option>').join('') + '</select>') +
+    '<select id="rev-year" aria-label="Год">' + years.map((y) => '<option value="' + y + '"' + (reviewCursor.year === y ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>' +
+    '</div>' +
+    '<button class="rev-arrow" id="rev-next" aria-label="Следующий период">' + I.chevR + '</button></div>';
+
+  const savedKeys = Object.keys(db.reviews).sort((a, b) => {
+    const ra = db.reviews[a], rb = db.reviews[b];
+    return rb.year - ra.year || (rb.month || rb.quarter * 3) - (ra.month || ra.quarter * 3);
+  });
+  if (savedKeys.length) {
+    html += '<div class="rev-archive">' + savedKeys.map((k) => {
+      const r = db.reviews[k];
+      const lbl = r.kind === 'month' ? MONTHS_FULL[(r.month || 1) - 1].slice(0, 3) + '. ' + r.year : 'Q' + r.quarter + ' ' + r.year;
+      return '<button class="rev-chip' + (k === p.key ? ' on' : '') + '" data-rkey="' + k + '">' + lbl + '</button>';
+    }).join('') + '</div>';
+  }
+
+  html += '<div class="rev-status">' +
+    (saved ? 'Итоги сохранены · ' + fmtDT(saved.updatedAt) : 'Черновик за ' + p.title) + '</div>';
+
+  html += '<div class="stat-row">' +
+    '<div class="stat-cell"><div class="stat-num green">' + st.habitMarks + '</div><div class="stat-lbl">отметок привычек</div></div>' +
+    '<div class="stat-cell"><div class="stat-num green">' + st.stepMarks + '</div><div class="stat-lbl">шагов к целям</div></div></div>';
+
+  if (st.bestHabit) {
+    const bh = st.bestHabit;
+    html += '<div class="card rev-best"><div class="rev-best-ic">' + I.flame + '</div><div class="grow">' +
+      '<div class="rev-best-lbl">Самая стабильная привычка периода</div>' +
+      '<div class="rev-best-title">' + esc(bh.habit.title) + '</div>' +
+      '<div class="rev-best-sub">' + bh.done + ' из ' + bh.planned + ' запланированных дней · ' + Math.round(bh.rate * 100) + '%</div>' +
+      '</div></div>';
+  }
+
+  html += '<div class="sec-title"><span>Продвижение по целям за ' + p.title + '</span></div>';
+  if (!st.goals.length) {
+    html += '<div class="info-card" style="margin-bottom:12px">Целей пока нет. Создайте цель во вкладке «Цели», и здесь появится сводка по ней.</div>';
+  } else {
+    html += '<div class="card">' + st.goals.map((x) => {
+      const col = colorOf(x.goal);
+      return '<div class="rev-goal-row" style="--gc:' + col + '">' +
+        '<div class="spr-top"><span class="dot" style="background:' + col + '"></span><div class="grow">' + esc(x.goal.title) + '</div><span>' + x.pct + '%</span></div>' +
+        '<div class="pbar"><i style="width:' + x.pct + '%"></i></div>' +
+        '<div class="rev-goal-meta">' + x.hDone + ' ' + plural(x.hDone, ['отметка', 'отметки', 'отметок']) + ' привычек · ' + x.sDone + ' ' + plural(x.sDone, ['шаг', 'шага', 'шагов']) + ' выполнено</div>' +
+        '</div>';
+    }).join('') + '</div>';
+  }
+
+  const qs = [
+    { id: 'wins', label: 'Мои главные победы и шаги к целям за этот период (чем я горжусь?)' },
+    { id: 'joy', label: 'Моменты счастья, ресурса и состояния «здесь и сейчас», которые запомнились' },
+    { id: 'lessons', label: 'Что давалось непросто и какой бережный вывод я из этого беру?' },
+    { id: 'focus', label: 'Мой главный фокус и одно желание на ' + p.nextLabel }
+  ];
+  qs.forEach((q, i) => {
+    html += '<div class="sec-title"><span>' + (i + 1) + '. Рефлексия</span></div>' +
+      '<div class="card rev-q"><label for="rev-' + q.id + '">' + q.label + '</label>' +
+      '<textarea id="rev-' + q.id + '" class="review-ta" data-rfield="' + q.id + '" rows="4" maxlength="4000" placeholder="Напишите свободно, без оценки и спешки…">' + esc(draft[q.id]) + '</textarea></div>';
+  });
+
+  html += '<div class="card rev-sat"><div class="spr-top"><div class="grow">Общая оценка удовлетворённости периодом</div>' +
+    '<span class="rev-sat-val" id="rev-sat-val">' + draft.satisfaction + '/10</span></div>' +
+    '<input type="range" class="sphere-range" id="rev-sat" min="1" max="10" step="1" value="' + draft.satisfaction + '">' +
+    '<div class="range-scale"><span>1 — едва</span><span>10 — вполне довольна</span></div></div>' +
+    '<button class="btn btn-primary" id="rev-save">Сохранить итоги периода</button>';
+  return html;
+}
+
+function bindReview() {
+  $$('#view-stats [data-rkind]').forEach((b) => b.addEventListener('click', () => {
+    reviewKind = b.dataset.rkind;
+    renderStats();
+  }));
+  const shiftPeriod = (dir) => {
+    if (reviewKind === 'month') {
+      let m = reviewCursor.month + dir, y = reviewCursor.year;
+      if (m < 1) { m = 12; y--; }
+      if (m > 12) { m = 1; y++; }
+      reviewCursor.month = m; reviewCursor.year = y;
+    } else {
+      let q = reviewCursor.quarter + dir, y = reviewCursor.year;
+      if (q < 1) { q = 4; y--; }
+      if (q > 4) { q = 1; y++; }
+      reviewCursor.quarter = q; reviewCursor.year = y;
+    }
+    renderStats();
+  };
+  $('#rev-prev').addEventListener('click', () => shiftPeriod(-1));
+  $('#rev-next').addEventListener('click', () => shiftPeriod(1));
+  if ($('#rev-month')) $('#rev-month').addEventListener('change', (e) => { reviewCursor.month = +e.target.value; renderStats(); });
+  if ($('#rev-quarter')) $('#rev-quarter').addEventListener('change', (e) => { reviewCursor.quarter = +e.target.value; renderStats(); });
+  $('#rev-year').addEventListener('change', (e) => { reviewCursor.year = +e.target.value; renderStats(); });
+  $$('#view-stats [data-rkey]').forEach((b) => b.addEventListener('click', () => {
+    const r = db.reviews[b.dataset.rkey];
+    if (!r) return;
+    reviewKind = r.kind;
+    reviewCursor.year = r.year;
+    if (r.kind === 'month') reviewCursor.month = r.month;
+    else reviewCursor.quarter = r.quarter;
+    renderStats();
+  }));
+
+  $$('#view-stats [data-rfield]').forEach((ta) => {
+    const autoGrow = () => {
+      if (ta.scrollHeight) ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 104), 300) + 'px';
+    };
+    ta.addEventListener('input', () => {
+      reviewDrafts[reviewPeriod().key][ta.dataset.rfield] = ta.value;
+      autoGrow();
+    });
+    autoGrow();
+  });
+
+  const sat = $('#rev-sat');
+  sat.addEventListener('input', () => {
+    reviewDrafts[reviewPeriod().key].satisfaction = +sat.value;
+    $('#rev-sat-val').textContent = sat.value + '/10';
+  });
+
+  $('#rev-save').addEventListener('click', () => {
+    const p = reviewPeriod();
+    const d = getReviewDraft(p.key);
+    db.reviews[p.key] = {
+      kind: reviewKind,
+      year: reviewCursor.year,
+      month: reviewKind === 'month' ? reviewCursor.month : undefined,
+      quarter: reviewKind === 'quarter' ? reviewCursor.quarter : undefined,
+      wins: d.wins.trim(),
+      joy: d.joy.trim(),
+      lessons: d.lessons.trim(),
+      focus: d.focus.trim(),
+      satisfaction: +d.satisfaction,
+      updatedAt: Date.now()
+    };
+    saveDB();
+    renderStats();
+    toast('Итоги за ' + p.title + ' сохранены');
+  });
 }
 
 /* ---------- Self-diagnostics (Wheel of Balance) ---------- */
@@ -1190,7 +1440,7 @@ function renderSettings() {
   $('#st-file').addEventListener('change', importJSON);
   $('#st-clear').addEventListener('click', () => {
     openConfirm('Очистить всё?', 'Будут удалены все цели, привычки, задачи, отметки и записи дневника на этом устройстве. Сначала сделайте экспорт, если данные нужны.', 'Удалить всё', () => {
-      db = { goals: [], habits: [], steps: [], checks: {}, notes: [], assessments: [], moods: {} };
+      db = { goals: [], habits: [], steps: [], checks: {}, notes: [], assessments: [], moods: {}, reviews: {} };
       draftScores = null;
       saveDB();
       renderAll();
@@ -1226,7 +1476,8 @@ function importJSON(e) {
           checks: d.checks && typeof d.checks === 'object' ? d.checks : {},
           notes: Array.isArray(d.notes) ? d.notes : [],
           assessments: Array.isArray(d.assessments) ? d.assessments : [],
-          moods: d.moods && typeof d.moods === 'object' ? d.moods : {}
+          moods: d.moods && typeof d.moods === 'object' ? d.moods : {},
+          reviews: d.reviews && typeof d.reviews === 'object' && !Array.isArray(d.reviews) ? d.reviews : {}
         };
         draftScores = null;
         saveDB();
@@ -1513,7 +1764,12 @@ function openActionSheet() {
           const b = $('#save-assess');
           if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.click(); }
         } }]
-      : [{ ic: I.book, t: 'Запись в дневник', fn: () => openNoteSheet() }];
+      : statsView === 'review'
+        ? [{ ic: I.book, t: 'Сохранить итоги периода', s: 'Сохранить рефлексию и оценку за выбранный период', fn: () => {
+            const b = $('#rev-save');
+            if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.click(); }
+          } }]
+        : [{ ic: I.book, t: 'Запись в дневник', fn: () => openNoteSheet() }];
   } else {
     items = [
       { ic: I.clock, t: 'Новая задача', s: 'Разовый шаг к цели', fn: () => openStepSheet() },

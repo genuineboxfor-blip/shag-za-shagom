@@ -566,6 +566,62 @@ input[type="range"].sphere-range::-moz-range-thumb {
 .spr-top .grow { flex: 1; }
 .spr-top span { color: var(--text-2); font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
+.stat-num.green { color: var(--green); }
+
+/* ============ analytics: period reviews ============ */
+.rev-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.rev-arrow {
+  width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+  background: var(--card); border: 1.5px solid var(--line);
+  display: flex; align-items: center; justify-content: center; color: var(--text-2);
+}
+.rev-arrow svg { width: 18px; height: 18px; }
+.rev-nav-mid { flex: 1; display: flex; gap: 6px; justify-content: center; }
+.rev-nav-mid select {
+  background: var(--card); border: 1.5px solid var(--line); border-radius: var(--rs);
+  padding: 8px 10px; font-size: 14px; font-weight: 700; color: var(--text);
+  outline: none; max-width: 60%;
+}
+.rev-nav-mid select:last-child { max-width: 42%; font-weight: 600; color: var(--text-2); }
+.rev-archive {
+  display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px;
+  scrollbar-width: none;
+}
+.rev-archive::-webkit-scrollbar { display: none; }
+.rev-chip {
+  flex-shrink: 0; padding: 6px 11px; border-radius: 999px;
+  background: var(--soft); color: var(--text-2);
+  font-size: 12px; font-weight: 600;
+}
+.rev-chip.on { background: var(--accent); color: #FFFFFF; }
+.rev-status { font-size: 11.5px; color: var(--text-3); margin: 0 2px 10px; }
+.rev-best { display: flex; align-items: center; gap: 12px; }
+.rev-best-ic {
+  width: 42px; height: 42px; border-radius: 14px; flex-shrink: 0;
+  background: var(--green-soft); color: var(--green);
+  display: flex; align-items: center; justify-content: center;
+}
+.rev-best-ic svg { width: 20px; height: 20px; }
+.rev-best-lbl { font-size: 11px; color: var(--text-3); font-weight: 600; }
+.rev-best-title { font-size: 15px; font-weight: 800; margin-top: 2px; }
+.rev-best-sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.rev-goal-row { margin-bottom: 14px; }
+.rev-goal-row:last-child { margin-bottom: 0; }
+.rev-goal-row .pbar > i { background: var(--gc); }
+.rev-goal-meta { font-size: 11.5px; color: var(--text-3); margin-top: 6px; }
+.rev-q { padding: 14px; }
+.rev-q label { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.4; margin-bottom: 8px; }
+.rev-q textarea {
+  width: 100%; min-height: 104px; background: var(--bg);
+  border: 1.5px solid var(--line); border-radius: var(--rs);
+  padding: 12px 14px; font-size: 14.5px; line-height: 1.45;
+  outline: none; resize: none; overflow-y: auto;
+  transition: background .15s, border-color .15s;
+}
+.rev-q textarea:focus { background: var(--card); border-color: var(--accent); }
+.rev-sat-val { font-size: 16px; font-weight: 800; color: var(--accent-deep); }
+.rev-sat { margin-bottom: 14px; }
+
 /* ============ toast ============ */
 #toast {
   position: fixed; z-index: 60;
