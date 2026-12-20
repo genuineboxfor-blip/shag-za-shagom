@@ -487,7 +487,9 @@ function openGoalDetail(id) {
     '</div></div>';
 
   if (g.motivation) {
-    html += '<div class="gd-quote">' + esc(g.motivation) + '</div>';
+    const longMot = g.motivation.length > 240;
+    html += '<div class="gd-quote' + (longMot ? ' clamped' : '') + '" id="gd-motivation">' + esc(g.motivation) + '</div>' +
+      (longMot ? '<button class="mot-toggle" id="gd-mot-toggle">Читать полностью</button>' : '');
   }
 
   html += '<div class="pbar" style="margin-bottom:4px"><i style="width:' + p + '%"></i></div>';
@@ -522,6 +524,11 @@ function openGoalDetail(id) {
 
   openSheet(html);
 
+  const mt = $('#gd-mot-toggle');
+  if (mt) mt.addEventListener('click', () => {
+    const collapsed = $('#gd-motivation').classList.toggle('clamped');
+    mt.textContent = collapsed ? 'Читать полностью' : 'Свернуть';
+  });
   $('#gd-add-habit').addEventListener('click', () => openHabitSheet(null, g.id));
   $('#gd-add-step').addEventListener('click', () => openStepSheet(null, g.id));
   $('#gd-edit').addEventListener('click', () => openGoalSheet(g));
@@ -1248,8 +1255,8 @@ function openGoalSheet(goal) {
     '<input id="f-title" maxlength="120" placeholder="Например: Я здоровая и энергичная" value="' + esc(goal ? goal.title : '') + '"></div>' +
     '<div class="field"><label>Дедлайн <span class="count">необязательно</span></label>' +
     '<input id="f-deadline" type="date" value="' + esc(goal && goal.deadline ? goal.deadline : '') + '"></div>' +
-    '<div class="field"><label>Мотивация <span class="count"><span id="f-count">0</span>/180</span></label>' +
-    '<textarea id="f-motivation" maxlength="180" placeholder="Зачем вам эта цель? Что изменится, когда вы её достигнете?">' + esc(goal ? goal.motivation || '' : '') + '</textarea></div>' +
+    '<div class="field"><label>Мотивация <span class="count"><span id="f-count">0</span>/1500</span></label>' +
+    '<textarea id="f-motivation" class="motivation-input" rows="5" maxlength="1500" placeholder="Зачем вам эта цель? Что изменится, когда вы её достигнете?">' + esc(goal ? goal.motivation || '' : '') + '</textarea></div>' +
     '<div class="field"><label>Сфера жизни (колесо баланса)</label><div class="cat-grid" id="f-colors">' +
     GOAL_COLORS.map((c) => '<button class="cat-chip' + (colorSel === c.id ? ' on' : '') + '" data-c="' + c.id + '" style="--cc:' + c.v + '"><i style="background:' + c.v + '"></i><span>' + esc(c.label) + '</span></button>').join('') +
     '</div></div>' +
@@ -1257,7 +1264,10 @@ function openGoalSheet(goal) {
   );
 
   const ta = $('#f-motivation');
-  const updCount = () => { $('#f-count').textContent = ta.value.length; };
+  const updCount = () => {
+    $('#f-count').textContent = ta.value.length;
+    if (ta.scrollHeight) ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 116), 280) + 'px';
+  };
   ta.addEventListener('input', updCount);
   updCount();
 
