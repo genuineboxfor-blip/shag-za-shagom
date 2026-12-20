@@ -194,7 +194,10 @@ function stepsForDay(k) {
 }
 
 /* ================= sheet system ================= */
+let sheetCloseTimer = null;
+
 function openSheet(html) {
+  if (sheetCloseTimer) { clearTimeout(sheetCloseTimer); sheetCloseTimer = null; }
   const w = $('#sheet-wrap'), b = $('#backdrop');
   w.innerHTML = '<div class="sheet">' + html + '</div>';
   w.classList.remove('hidden');
@@ -211,7 +214,15 @@ function closeSheet() {
   if (!s) return;
   s.classList.remove('open');
   b.classList.remove('show');
-  setTimeout(() => { w.classList.add('hidden'); w.innerHTML = ''; b.classList.add('hidden'); }, 280);
+  if (sheetCloseTimer) clearTimeout(sheetCloseTimer);
+  sheetCloseTimer = setTimeout(() => {
+    sheetCloseTimer = null;
+    if (!w.querySelector('.sheet.open')) {
+      w.classList.add('hidden');
+      w.innerHTML = '';
+      b.classList.add('hidden');
+    }
+  }, 280);
 }
 
 let toastTimer;
