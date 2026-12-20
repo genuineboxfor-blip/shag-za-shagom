@@ -116,8 +116,16 @@ let hmM = new Date().getMonth();
 const getGoal = (id) => db.goals.find((g) => g.id === id);
 const goalHabits = (g) => db.habits.filter((h) => h.goalId === g.id);
 const goalSteps = (g) => db.steps.filter((s) => s.goalId === g.id);
-const isDaily = (h) => !h.schedule || h.schedule.length >= 7;
-const isSched = (h, d) => isDaily(h) || h.schedule.includes(d.getDay());
+const isMonthly = (h) => Array.isArray(h.monthDays) && h.monthDays.length > 0;
+const isDaily = (h) => !isMonthly(h) && (!h.schedule || h.schedule.length >= 7);
+const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+const isSched = (h, d) => {
+  if (isMonthly(h)) {
+    const dim = daysInMonth(d.getFullYear(), d.getMonth());
+    return h.monthDays.some((day) => day === d.getDate() || (day > dim && d.getDate() === dim));
+  }
+  return isDaily(h) || h.schedule.includes(d.getDay());
+};
 const isChecked = (h, k) => !!(db.checks[k] && db.checks[k][h.id]);
 
 function habitStreak(h) {
@@ -167,6 +175,10 @@ function goalProgress(g) {
 }
 
 function schedLabel(h) {
+  if (isMonthly(h)) {
+    const ds = h.monthDays.slice().sort((a, b) => a - b);
+    return 'Ежемесячно · ' + ds.map((n) => n + '-е').join(', ');
+  }
   if (isDaily(h)) return 'Каждый день';
   const names = h.schedule.slice().sort((a, b) => jsToWdIdx(a) - jsToWdIdx(b)).map((js) => WD_SHORT[jsToWdIdx(js)]);
   return names.join(', ');
@@ -1285,8 +1297,9 @@ function openHabitSheet(habit, presetGoalId) {
     $('#fh-goto-goal').addEventListener('click', () => openGoalSheet());
     return;
   }
-  let daily = isEdit ? isDaily(habit) : true;
-  let days = isEdit && habit.schedule ? habit.schedule.slice() : [1, 2, 3, 4, 5];
+  let mode = !isEdit || isDaily(habit) ? 'daily' : (isMonthly(habit) ? 'monthly' : 'bydays');
+  let days = isEdit && Array.isArray(habit.schedule) ? habit.schedule.slice() : [1, 2, 3, 4, 5];
+  let mDays = isEdit && isMonthly(habit) ? habit.monthDays.slice() : [new Date().getDate()];
   openSheet(
     sheetHead(isEdit ? 'Изменить привычку' : 'Новая привычка') +
     '<div class="field"><label>Как называется привычка?</label>' +
@@ -1295,33 +1308,48 @@ function openHabitSheet(habit, presetGoalId) {
     HABIT_SUGGESTIONS.map((s) => '<button class="sug" data-sug="' + esc(s) + '">' + esc(s) + '</button>').join('') +
     '</div></div>' +
     '<div class="field"><label>Цель</label>' + goalSelectHtml(habit ? habit.goalId : (presetGoalId || '')) + '</div>' +
-    '<div class="field"><label>Повторение</label><div class="segmented" style="margin:0 0 10px">' +
-    '<button id="f-daily" class="' + (daily ? 'active' : '') + '">Ежедневно</button>' +
-    '<button id="f-bydays" class="' + (!daily ? 'active' : '') + '">По дням</button></div>' +
-    '<div class="wdays" id="f-wdays" style="display:' + (daily ? 'none' : 'flex') + '">' +
+    '<div class="field"><label>Повторение</label><div class="segmented tight" style="margin:0 0 10px">' +
+    '<button id="f-daily" class="' + (mode === 'daily' ? 'active' : '') + '">Ежедневно</button>' +
+    '<button id="f-bydays" class="' + (mode === 'bydays' ? 'active' : '') + '">По дням</button>' +
+    '<button id="f-monthly" class="' + (mode === 'monthly' ? 'active' : '') + '">Раз в месяц</button></div>' +
+    '<div class="wdays" id="f-wdays" style="display:' + (mode === 'bydays' ? 'flex' : 'none') + '">' +
     WD_SHORT.map((w, i) => {
       const js = (i + 1) % 7;
-      return '<button class="wday ' + (!daily && days.includes(js) ? 'on' : '') + '" data-js="' + js + '">' + w + '</button>';
+      return '<button class="wday ' + (mode === 'bydays' && days.includes(js) ? 'on' : '') + '" data-js="' + js + '">' + w + '</button>';
     }).join('') +
-    '</div></div>' +
+    '</div>' +
+    '<div id="f-monthly-wrap" style="display:' + (mode === 'monthly' ? 'block' : 'none') + '">' +
+    '<div class="mdays">' +
+    Array.from({ length: 31 }, (_, i) => i + 1).map((n) =>
+      '<button class="mday' + (mDays.includes(n) ? ' on' : '') + '" data-md="' + n + '">' + n + '</button>').join('') +
+    '</div><div class="hint">Можно выбрать одно или несколько чисел. Если в месяце нет такого дня (например, 31-е в феврале), привычка появится в последний день месяца.</div></div></div>' +
     '<button class="btn btn-primary" id="f-save">Сохранить</button>'
   );
 
   const titleInput = $('#f-title');
   $$('#sheet-wrap [data-sug]').forEach((b) => b.addEventListener('click', () => { titleInput.value = b.dataset.sug; }));
 
-  const setMode = (d) => {
-    daily = d;
-    $('#f-daily').classList.toggle('active', d);
-    $('#f-bydays').classList.toggle('active', !d);
-    $('#f-wdays').style.display = d ? 'none' : 'flex';
+  const setMode = (m) => {
+    mode = m;
+    $('#f-daily').classList.toggle('active', m === 'daily');
+    $('#f-bydays').classList.toggle('active', m === 'bydays');
+    $('#f-monthly').classList.toggle('active', m === 'monthly');
+    $('#f-wdays').style.display = m === 'bydays' ? 'flex' : 'none';
+    $('#f-monthly-wrap').style.display = m === 'monthly' ? 'block' : 'none';
   };
-  $('#f-daily').addEventListener('click', () => setMode(true));
-  $('#f-bydays').addEventListener('click', () => setMode(false));
+  $('#f-daily').addEventListener('click', () => setMode('daily'));
+  $('#f-bydays').addEventListener('click', () => setMode('bydays'));
+  $('#f-monthly').addEventListener('click', () => setMode('monthly'));
   $$('#f-wdays .wday').forEach((b) => b.addEventListener('click', () => {
     const js = +b.dataset.js;
     if (days.includes(js)) days = days.filter((x) => x !== js);
     else days.push(js);
+    b.classList.toggle('on');
+  }));
+  $$('#f-monthly-wrap .mday').forEach((b) => b.addEventListener('click', () => {
+    const n = +b.dataset.md;
+    if (mDays.includes(n)) mDays = mDays.filter((x) => x !== n);
+    else mDays.push(n);
     b.classList.toggle('on');
   }));
 
@@ -1330,13 +1358,17 @@ function openHabitSheet(habit, presetGoalId) {
     if (!title) { toast('Введите название привычки'); return; }
     const goalId = $('#f-goal') ? $('#f-goal').value : '';
     if (!goalId) { toast('Выберите цель'); return; }
-    if (!daily && !days.length) { toast('Выберите хотя бы один день'); return; }
+    if (mode === 'bydays' && !days.length) { toast('Выберите хотя бы один день'); return; }
+    if (mode === 'monthly' && !mDays.length) { toast('Выберите хотя бы одно число'); return; }
+    const schedule = mode === 'bydays' ? days.slice() : null;
+    const monthDays = mode === 'monthly' ? mDays.slice().sort((a, b) => a - b) : null;
     if (isEdit) {
       habit.title = title;
       habit.goalId = goalId;
-      habit.schedule = daily ? null : days.slice();
+      habit.schedule = schedule;
+      habit.monthDays = monthDays;
     } else {
-      db.habits.push({ id: uid(), title, goalId, schedule: daily ? null : days.slice(), createdAt: Date.now() });
+      db.habits.push({ id: uid(), title, goalId, schedule, monthDays, createdAt: Date.now() });
     }
     saveDB();
     closeSheet();
@@ -1475,7 +1507,7 @@ function openActionSheet() {
   } else {
     items = [
       { ic: I.clock, t: 'Новая задача', s: 'Разовый шаг к цели', fn: () => openStepSheet() },
-      { ic: I.sparkle, t: 'Новая привычка', s: 'Ежедневно или по дням недели', fn: () => openHabitSheet() },
+      { ic: I.sparkle, t: 'Новая привычка', s: 'Ежедневно, по дням или раз в месяц', fn: () => openHabitSheet() },
       { ic: I.target, t: 'Новая цель', s: 'Большой результат с дедлайном', fn: () => openGoalSheet() }
     ];
   }
