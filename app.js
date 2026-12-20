@@ -200,6 +200,7 @@ function openSheet(html) {
   if (sheetCloseTimer) { clearTimeout(sheetCloseTimer); sheetCloseTimer = null; }
   const w = $('#sheet-wrap'), b = $('#backdrop');
   w.innerHTML = '<div class="sheet">' + html + '</div>';
+  $$('#sheet-wrap [data-close]').forEach((btn) => btn.addEventListener('click', closeSheet));
   w.classList.remove('hidden');
   b.classList.remove('hidden');
   requestAnimationFrame(() => {
