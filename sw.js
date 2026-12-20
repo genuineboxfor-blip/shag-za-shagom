@@ -1,4 +1,4 @@
-const CACHE = 'shag-za-shagom-v8';
+const CACHE = 'shag-za-shagom-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -34,16 +34,37 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
+  // Код и разметку берём из сети при наличии интернета, чтобы обновления
+  // применялись сразу; при офлайне отдаём сохранённую копию.
+  const isCode = req.mode === 'navigate'
+    || url.pathname.endsWith('.html')
+    || url.pathname.endsWith('.js')
+    || url.pathname.endsWith('.css')
+    || url.pathname.endsWith('manifest.json');
+
+  if (isCode) {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' })
+          .then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
+    );
+    return;
+  }
+
   e.respondWith(
-    caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((hit) => {
+    caches.match(req).then((hit) => {
       if (hit) return hit;
       return fetch(req)
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
           return res;
-        })
-        .catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
+        });
     })
   );
 });
