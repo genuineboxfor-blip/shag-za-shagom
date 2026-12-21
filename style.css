@@ -1,5 +1,7 @@
 /* ============ Шаг за шагом — theme variables ============ */
 :root {
+  color-scheme: light;
+  color-scheme: only light;
   --bg: #FAF7F2;
   --card: #FFFFFF;
   --soft: #F2ECE1;
